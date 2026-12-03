@@ -4117,30 +4117,80 @@ function checkSessionValidity() {
 // ====== SESSION ID PARSER ======
 function parseBotSession(sessionString) {
   try {
+    if (!sessionString || typeof sessionString !== "string") {
+      throw new Error("SESSION_ID is empty");
+    }
     let cleanedSession = sessionString.trim();
-    cleanedSession = cleanedSession.replace(/^["']|["']$/g, "");
+    cleanedSession = cleanedSession.replace(/^["']|["']$/g, "").trim();
     if (cleanedSession.startsWith("GAAJU-MD:")) {
       UltraCleanLogger.info("🔍 Detected GAAJU-MD: prefix");
-      let base64Part = cleanedSession.substring(9).trim();
-      base64Part = base64Part.replace(/^~+/, "");
-      if (!base64Part) {
-        throw new Error("No data found after GAAJU-MD:");
-      }
+      cleanedSession = cleanedSession.substring("GAAJU-MD:".length).trim();
+      cleanedSession = cleanedSession.replace(/^~+/, "");
+    }
+    if (!cleanedSession) {
+      throw new Error("No session data found");
+    }
+    const normalizeBase64 = value => {
+      return String(value)
+        .trim()
+        .replace(/\r?\n/g, "")
+        .replace(/\s+/g, "")
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+    };
+    const addBase64Padding = value => {
+      return value + "=".repeat((4 - (value.length % 4)) % 4);
+    };
+    const decodeBase64 = value => {
+      const normalized = normalizeBase64(value);
+      const padded = addBase64Padding(normalized);
+      return Buffer.from(padded, "base64")
+        .toString("utf8")
+        .replace(/^\uFEFF/, "")
+        .trim();
+    };
+    const parseJson = value => {
       try {
-        const decodedString = Buffer.from(base64Part, "base64").toString("utf8");
-        return JSON.parse(decodedString);
-      } catch (base64Error) {
-        return JSON.parse(base64Part);
+        const parsed = JSON.parse(value);
+        return parsed && typeof parsed === "object" ? parsed : null;
+      } catch {
+        return null;
       }
+    };
+    let sessionData = null;
+    // 1. Plain JSON
+    if (
+      cleanedSession.startsWith("{") ||
+      cleanedSession.startsWith("[")
+    ) {
+      sessionData = parseJson(cleanedSession);
     }
-    try {
-      const decodedString = Buffer.from(cleanedSession, "base64").toString("utf8");
-      return JSON.parse(decodedString);
-    } catch (base64Error) {
-      return JSON.parse(cleanedSession);
+    // 2. Base64(JSON)
+    if (!sessionData) {
+      try {
+        sessionData = parseJson(decodeBase64(cleanedSession));
+      } catch {}
     }
+    // 3. Base64(Base64(JSON))
+    if (!sessionData) {
+      try {
+        const firstDecoded = decodeBase64(cleanedSession);
+        if (firstDecoded) {
+          sessionData = parseJson(decodeBase64(firstDecoded));
+        }
+      } catch {}
+    }
+    if (!sessionData || typeof sessionData !== "object") {
+      throw new Error(
+        "SESSION_ID is not valid JSON/base64 session data"
+      );
+    }
+    UltraCleanLogger.success("✅ SESSION_ID parsed successfully");
+    return sessionData;
   } catch (error) {
-    UltraCleanLogger.error("❌ Failed to parse session:", error.message);
+    UltraCleanLogger.error(
+      `❌ Failed to parse session: ${error.message}`
+    );
     return null;
   }
 }
