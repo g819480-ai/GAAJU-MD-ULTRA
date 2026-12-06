@@ -4,10 +4,10 @@ const path = require('path');
 const FILE = path.join(__dirname, '../data/autoconfig.json');
 
 const DEFAULTS = {
-    antidelete:          { enabled: false, mode: 'chat' },
+    antidelete:          { enabled: true, mode: 'chat' },
     antideletestatus:    { enabled: false },
-    autoviewstatus:      { enabled: false },
-    autoreactstatus:     { enabled: false, emoji: '❤️' },
+    autoviewstatus:      { enabled: true },
+    autoreactstatus:     { enabled: true, emoji: '❤️' },
     autodownloadstatus:  { enabled: false },
     reactowner:          { enabled: false, emoji: '❤️' },
     reactdev:            { enabled: false, emoji: '🔥' },
